@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ভোটার তালিকা সার্চ</title>
+<style>
+:root{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#17212b;background:#f3f6f4}
+body{margin:0;padding:18px}.wrap{max-width:720px;margin:auto}
+header{background:#14532d;color:white;padding:20px;border-radius:16px}
+h1{font-size:24px;margin:0 0 8px}p{line-height:1.6}
+.card{background:white;padding:18px;border-radius:14px;margin:14px 0;box-shadow:0 2px 10px #0000000d}
+label{display:block;font-weight:650;margin:10px 0 6px}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:13px;border-radius:10px;border:1px solid #b8c5bc}
+button{background:#14532d;color:white;border:0;font-weight:700;margin-top:12px}
+button:disabled{opacity:.5}
+#status{white-space:pre-wrap;color:#334155}
+.result{border-bottom:1px solid #e5e7eb;padding:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.small{font-size:13px;color:#475569}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header><h1>ভোটার তালিকা সার্চ</h1><div>PDF থেকে নাম বা ভোটার নম্বর খুঁজুন</div></header>
+<section class="card">
+<p><b>১.</b> আপনার ফোনে থাকা ভোটার তালিকার PDF নির্বাচন করুন।</p>
+<label for="pdf">PDF ফাইল নির্বাচন করুন</label>
+<input id="pdf" type="file" accept="application/pdf,.pdf">
+<p id="status" class="small">এখনো কোনো PDF নির্বাচন করা হয়নি।</p>
+</section>
+<section class="card">
+<p><b>২.</b> PDF পড়া শেষ হলে নাম, ভোটার নম্বর বা অন্য কোনো শব্দ লিখে সার্চ করুন।</p>
+<label for="query">যা খুঁজতে চান</label>
+<input id="query" type="search" placeholder="নাম বা নম্বর লিখুন" disabled>
+<button id="search" disabled>সার্চ করুন</button>
+<div id="results"></div>
+</section>
+<p class="small">গোপনীয়তা: PDF আপনার ফোনের ব্রাউজারেই পড়া হয়। এই অ্যাপে PDF কোনো সার্ভারে পাঠানো হয় না। শুধুমাত্র নিজের অনুমোদিত/আইনসম্মত ব্যবহারের জন্য তথ্য ব্যবহার করুন। স্ক্যান করা ছবির PDF হলে সাধারণ সার্চ কাজ নাও করতে পারে; OCR প্রয়োজন হতে পারে।</p>
+</div>
+<script>
+if ("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const fileInput=document.getElementById("pdf"), query=document.getElementById("query"), searchBtn=document.getElementById("search"), statusEl=document.getElementById("status"), results=document.getElementById("results");
+let pages=[];
+fileInput.addEventListener("change",async()=>{
+ const file=fileInput.files[0]; pages=[]; results.innerHTML=""; query.disabled=true; searchBtn.disabled=true;
+ if(!file)return;
+ if(!window.pdfjsLib){statusEl.textContent="PDF পড়ার লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দিয়ে পেজটি আবার খুলুন।";return;}
+ statusEl.textContent="PDF পড়া হচ্ছে... বড় ফাইল হলে কিছুটা সময় লাগতে পারে।";
+ try{
+  const data=new Uint8Array(await file.arrayBuffer());
+  const pdf=await pdfjsLib.getDocument({data}).promise;
+  for(let n=1;n<=pdf.numPages;n++){
+   const page=await pdf.getPage(n), content=await page.getTextContent();
+   const text=content.items.map(x=>x.str).join(" ");
+   pages.push({page:n,text});
+  }
+  statusEl.textContent=`সম্পন্ন! মোট ${pdf.numPages} পৃষ্ঠা পড়া হয়েছে।`;
+  query.disabled=false;searchBtn.disabled=false;
+ }catch(e){statusEl.textContent="PDF পড়া যায়নি। ফাইলটি সঠিক PDF কি না পরীক্ষা করুন।";}
+});
+function doSearch(){
+ const q=query.value.trim().toLocaleLowerCase();
+ results.innerHTML="";
+ if(!q){results.textContent="আগে সার্চের শব্দ লিখুন।";return;}
+ let found=0;
+ for(const p of pages){
+  const lower=p.text.toLocaleLowerCase(), at=lower.indexOf(q);
+  if(at!==-1){
+   found++; const start=Math.max(0,at-110), end=Math.min(p.text.length,at+q.length+180);
+   const div=document.createElement("div");div.className="result";
+   div.textContent=`পৃষ্ঠা ${p.page}\n…${p.text.slice(start,end)}…`;results.appendChild(div);
+  }
+ }
+ if(!found)results.textContent="কোনো মিল পাওয়া যায়নি। স্ক্যান করা PDF হলে OCR করা টেক্সট-সহ PDF প্রয়োজন হতে পারে।";
+}
+searchBtn.addEventListener("click",doSearch);
+query.addEventListener("keydown",e=>{if(e.key==="Enter")doSearch();});
+</script>
+</body></html>
